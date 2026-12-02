@@ -1,47 +1,88 @@
 "use client";
 
-import { cva, type VariantProps } from "class-variance-authority";
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-xl text-xs font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:pointer-events-none disabled:opacity-50 cursor-pointer select-none active:scale-[0.99]",
-  {
-    variants: {
-      variant: {
-        primary: "bg-[#0364FF] hover:bg-[#0252d4] text-white shadow-xs",
-        secondary: "bg-slate-100 text-slate-900 hover:bg-slate-200/80",
-        outline: "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
-        ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-        danger: "bg-red-600 hover:bg-red-700 text-white shadow-xs",
-        success: "bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs focus-visible:ring-emerald-500",
-      },
-      size: {
-        sm: "h-8 px-3 text-[11px]",
-        md: "h-9 px-4",
-        lg: "h-10 px-5 text-sm",
-        icon: "h-9 w-9 p-0",
-      },
+export type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "outline"
+  | "ghost"
+  | "danger";
+
+export type ButtonSize = "sm" | "md" | "lg" | "icon";
+
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  fullWidth?: boolean;
+  isLoading?: boolean;
+  leftIcon?: ReactNode;
+  rightIcon?: ReactNode;
+}
+
+const VARIANT_CLASSES: Record<ButtonVariant, string> = {
+  primary:
+    "bg-[#0364FF] hover:bg-[#0052D9] active:bg-[#0046BD] text-white border border-[#0052D9]/60 shadow-[0_1px_2px_rgba(15,23,42,0.10),0_6px_16px_-4px_rgba(3,100,255,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]",
+  secondary:
+    "bg-secondary hover:bg-slate-200/80 dark:hover:bg-slate-700/80 text-secondary-foreground border border-border",
+  outline:
+    "bg-card hover:bg-secondary/70 text-foreground border border-border shadow-2xs",
+  ghost:
+    "bg-transparent hover:bg-secondary/80 text-muted-foreground hover:text-foreground border border-transparent",
+  danger:
+    "bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white border border-rose-700/50 shadow-2xs",
+};
+
+const SIZE_CLASSES: Record<ButtonSize, string> = {
+  sm: "h-8 px-3 text-xs rounded-lg gap-1.5",
+  md: "h-10 px-4 text-sm rounded-xl gap-2",
+  lg: "h-11 px-5 text-sm rounded-xl gap-2",
+  icon: "h-9 w-9 rounded-xl",
+};
+
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
+  (
+    {
+      variant = "primary",
+      size = "md",
+      fullWidth = false,
+      isLoading = false,
+      leftIcon,
+      rightIcon,
+      disabled,
+      className,
+      children,
+      ...props
     },
-    defaultVariants: { variant: "primary", size: "md" },
+    ref
+  ) => {
+    const isDisabled = disabled || isLoading;
+
+    return (
+      <button
+        ref={ref}
+        disabled={isDisabled}
+        className={cn(
+          "inline-flex items-center justify-center font-semibold transition-all duration-150 select-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0364FF] disabled:opacity-55 disabled:pointer-events-none",
+          VARIANT_CLASSES[variant],
+          SIZE_CLASSES[size],
+          fullWidth && "w-full",
+          className
+        )}
+        {...props}
+      >
+        {isLoading ? (
+          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+        ) : (
+          leftIcon
+        )}
+        {children}
+        {!isLoading && rightIcon}
+      </button>
+    );
   }
 );
 
-interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
-  isLoading?: boolean;
-}
-
-export function Button({ className, variant, size, isLoading, disabled, children, ...props }: ButtonProps) {
-  return (
-    <button
-      disabled={disabled || isLoading}
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    >
-      {isLoading && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin shrink-0" />}
-      {children}
-    </button>
-  );
-}
+Button.displayName = "Button";

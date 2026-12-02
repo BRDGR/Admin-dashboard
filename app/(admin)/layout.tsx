@@ -2,11 +2,15 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useAdminAuth } from "@/context/AdminAuthContext";
-import { AdminSidebar } from "@/components/layout";
 import { Loader2 } from "lucide-react";
+import { AdminAppShell } from "@/components/layout/AdminAppShell";
+import { useAdminAuth } from "@/context/AdminAuthContext";
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
+export default function AdminProtectedLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const { token, isInitializing } = useAdminAuth();
   const router = useRouter();
 
@@ -18,10 +22,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   if (isInitializing) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F2F4F9]">
+      <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="w-6 h-6 animate-spin text-[#0364FF]" />
-          <p className="text-xs text-slate-400 font-medium">Loading admin console…</p>
+          <p className="text-xs font-medium text-muted-foreground">
+            Loading admin workspace…
+          </p>
         </div>
       </div>
     );
@@ -29,14 +35,5 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   if (!token) return null;
 
-  return (
-    <div className="flex h-screen bg-[#F2F4F9]">
-      <AdminSidebar />
-      <main className="flex-1 ml-[220px] overflow-y-auto">
-        <div className="max-w-6xl mx-auto px-6 py-6">
-          {children}
-        </div>
-      </main>
-    </div>
-  );
+  return <AdminAppShell>{children}</AdminAppShell>;
 }

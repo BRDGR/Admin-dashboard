@@ -10,14 +10,40 @@ const mulish = Mulish({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Brdgr Admin", template: "%s | Brdgr Admin" },
-  description: "Brdgr internal admin dashboard",
+  title: { default: "BRDGR Admin", template: "%s | BRDGR Admin" },
+  description: "BRDGR internal operations and governance console",
+  icons: {
+    icon: "/favicon.svg",
+  },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+const THEME_INIT_SCRIPT = `
+(function() {
+  try {
+    var stored = localStorage.getItem('brdgr_admin_theme');
+    var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var isDark = stored === 'dark' || ((!stored || stored === 'system') && prefersDark);
+    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+  } catch (e) {}
+})();
+`;
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <html lang="en" className={`h-full ${mulish.variable}`} suppressHydrationWarning>
-      <body className="min-h-full font-sans" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`h-full ${mulish.variable}`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-full font-sans antialiased" suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -1,270 +1,560 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+} from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  LayoutDashboard,
-  Users,
-  Building2,
-  ShieldCheck,
-  Link2,
-  UserCog,
-  LogOut,
-  BarChart3,
-  Settings,
-  Megaphone,
-  Contact,
-  GitPullRequest,
-  Briefcase,
-  CalendarCheck,
-  ClipboardList,
   ChevronDown,
-  ListTodo,
+  ChevronLeft,
+  ChevronRight,
+  PanelLeftOpen,
+  X,
 } from "lucide-react";
+import { BrdgrLogo } from "@ui/BrdgrLogo";
+import { Tooltip } from "@ui/Tooltip";
+import {
+  ADMIN_NAV_GROUPS,
+  isNavItemActive,
+  isSubNavItemActive,
+  type AdminNavItem,
+} from "./nav-config";
 import { cn } from "@/lib/utils";
-import { useAdminAuth } from "@/context/AdminAuthContext";
 
-interface NavSubItem {
-  label: string;
-  href: string;
-  badge?: string | number;
+export interface AdminSidebarProps {
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
 }
 
-interface NavItemDef {
-  label: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-  children?: NavSubItem[];
-}
-
-const MAIN_NAV: NavItemDef[] = [
-  { label: "Overview", href: "/overview", icon: LayoutDashboard },
-  {
-    label: "Campaigns",
-    href: "/campaigns",
-    icon: Megaphone,
-    children: [
-      { label: "Pipeline & Approvals", href: "/campaigns" },
-      { label: "Validation Queue", href: "/campaigns/validations" },
-      { label: "360 Telemetry", href: "/campaigns/overview" },
-      { label: "Performance & PIP", href: "/campaigns/performance" },
-      { label: "Payouts & Audit", href: "/campaigns/payouts" },
-    ],
-  },
-  {
-    label: "Daily Tasks",
-    href: "/daily-tasks",
-    icon: ListTodo,
-    children: [
-      { label: "Approval Queue", href: "/daily-tasks/queue" },
-      { label: "Verification Queue", href: "/daily-tasks/verification" },
-      { label: "Notifications", href: "/daily-tasks/notifications" },
-      { label: "Audit Log", href: "/daily-tasks/audit" },
-    ],
-  },
-  { label: "Directory", href: "/directory", icon: Contact },
-  { label: "Pending Changes", href: "/pending-changes", icon: GitPullRequest },
-  { label: "Partners", href: "/partners", icon: Users },
-  { label: "Clients", href: "/clients", icon: Briefcase },
-  { label: "Organizations", href: "/organizations", icon: Building2 },
-  { label: "KYC", href: "/kyc", icon: ShieldCheck },
-  { label: "BYOP", href: "/byop", icon: Link2 },
-  { label: "Analytics", href: "/analytics", icon: BarChart3 },
-  { label: "Waitlist", href: "/waitlist", icon: ClipboardList },
-  { label: "Demo Requests", href: "/demo-requests", icon: CalendarCheck },
-];
-
-const BOTTOM_NAV: NavItemDef[] = [
-  { label: "Users", href: "/users", icon: Users },
-  { label: "Staff", href: "/staff", icon: UserCog },
-  { label: "Settings", href: "/settings", icon: Settings },
-];
-
-function NavItem({ item }: { item: NavItemDef }) {
-  const pathname = usePathname();
-  const hasChildren = Boolean(item.children && item.children.length > 0);
-  const isParentActive =
-    pathname === item.href || pathname.startsWith(item.href + "/");
-
-  const [isOpen, setIsOpen] = useState(isParentActive);
-
-  // Auto-expand if user navigates to any sub-route of this item
-  useEffect(() => {
-    if (isParentActive) {
-      setIsOpen(true);
-    }
-  }, [isParentActive]);
-
+/* ─── Single-Page Leaf Link ─── */
+function SidebarSingleLink({
+  item,
+  active,
+  collapsed,
+  onNavigate,
+}: {
+  item: AdminNavItem;
+  active: boolean;
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
   const Icon = item.icon;
 
-  if (hasChildren && item.children) {
-    return (
-      <div className="space-y-1">
-        <button
-          type="button"
-          onClick={() => setIsOpen((prev) => !prev)}
-          className={cn(
-            "w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all duration-150 group cursor-pointer",
-            isParentActive
-              ? "bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.06)] border border-slate-200/80 font-semibold"
-              : "text-slate-500 hover:text-slate-900 hover:bg-white/60"
-          )}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <Icon
-              className={cn(
-                "w-4 h-4 shrink-0 transition-colors",
-                isParentActive
-                  ? "text-[#0364FF]"
-                  : "text-slate-400 group-hover:text-slate-600"
-              )}
-            />
-            <span className="truncate">{item.label}</span>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0 ml-1">
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-blue-50 text-[#0364FF] border border-blue-100">
-              {item.children.length}
-            </span>
-            <ChevronDown
-              className={cn(
-                "w-3.5 h-3.5 text-slate-400 transition-transform duration-200",
-                isOpen && "rotate-180 text-slate-700"
-              )}
-            />
-          </div>
-        </button>
-
-        {/* Expandable sub-items */}
-        {isOpen && (
-          <div className="pl-4 pr-1 py-1 space-y-0.5 border-l-2 border-blue-200/60 ml-4.5 my-1">
-            {item.children.map((sub) => {
-              // Exact match or sub-path match
-              const isSubActive =
-                sub.href === "/campaigns"
-                  ? pathname === "/campaigns"
-                  : pathname === sub.href || pathname.startsWith(sub.href + "/");
-
-              return (
-                <Link
-                  key={sub.href}
-                  href={sub.href}
-                  className={cn(
-                    "flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all duration-150 group/sub",
-                    isSubActive
-                      ? "bg-[#0364FF]/10 text-[#0364FF] font-bold"
-                      : "text-slate-500 hover:text-slate-900 hover:bg-slate-100/80 font-medium"
-                  )}
-                >
-                  <span className="truncate">{sub.label}</span>
-                  {isSubActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#0364FF] shrink-0 ml-1" />
-                  )}
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // Standard flat nav item
-  const active = pathname === item.href || pathname.startsWith(item.href + "/");
-
   return (
-    <Link
-      href={item.href}
-      className={cn(
-        "flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all duration-150 group",
-        active
-          ? "bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.06)] border border-slate-200/80 font-semibold"
-          : "text-slate-500 hover:text-slate-900 hover:bg-white/60"
-      )}
+    <Tooltip
+      content={item.label}
+      side="right"
+      offset={22}
+      enabled={collapsed}
+      wrapperClassName={collapsed ? "flex mx-auto w-fit" : "w-full"}
     >
-      <Icon
+      <Link
+        href={item.href}
+        onClick={onNavigate}
+        aria-current={active ? "page" : undefined}
         className={cn(
-          "w-4 h-4 shrink-0 transition-colors",
-          active ? "text-[#0364FF]" : "text-slate-400 group-hover:text-slate-600"
+          "group/nav relative flex items-center rounded-xl text-[13px] transition-all duration-150 select-none",
+          collapsed
+            ? "justify-center w-10 h-10"
+            : "w-full gap-3 h-9 px-3",
+          active
+            ? "bg-[#0364FF]/[0.09] dark:bg-[#0364FF]/[0.18] text-[#0364FF] dark:text-[#6FA6FF] font-semibold"
+            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 font-medium"
         )}
-      />
-      <span className="truncate">{item.label}</span>
-      {active && (
-        <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#0364FF] shrink-0" />
-      )}
-    </Link>
+      >
+        {active && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "absolute top-2 bottom-2 w-[2.5px] rounded-r-full bg-[#0364FF]",
+              collapsed ? "-left-3.5" : "left-0"
+            )}
+          />
+        )}
+        <Icon
+          className={cn(
+            "w-[17px] h-[17px] shrink-0 transition-colors",
+            active
+              ? "text-[#0364FF] dark:text-[#6FA6FF]"
+              : "text-slate-400 dark:text-slate-500 group-hover/nav:text-slate-700 dark:group-hover/nav:text-slate-200"
+          )}
+        />
+        {!collapsed && <span className="truncate">{item.label}</span>}
+      </Link>
+    </Tooltip>
   );
 }
 
-export function AdminSidebar() {
-  const { admin, logout } = useAdminAuth();
+/* ─── Collapsed Rail Portal Flyout for Dropdown Items ─── */
+function SidebarRailFlyout({
+  item,
+  pathname,
+  active,
+}: {
+  item: AdminNavItem;
+  pathname: string;
+  active: boolean;
+}) {
+  const Icon = item.icon;
+  const children = item.children ?? [];
+
+  const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(
+    null
+  );
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const computeCoords = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el || typeof window === "undefined") return;
+    const rect = el.getBoundingClientRect();
+    const estimatedHeight = 40 + children.length * 34;
+    const clampedTop = Math.max(
+      12,
+      Math.min(rect.top - 4, window.innerHeight - estimatedHeight - 12)
+    );
+    setCoords({
+      top: clampedTop,
+      left: rect.right + 20,
+    });
+  }, [children.length]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open]);
+
+  const handleEnter = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    computeCoords();
+    setOpen(true);
+  };
+
+  const handleLeave = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
+      setOpen(false);
+    }, 130);
+  };
 
   return (
-    <aside className="fixed top-0 left-0 h-screen w-[220px] z-40 flex flex-col border-r border-slate-200/80 bg-[#F8F9FB]">
-      {/* Logo */}
-      <div className="h-[64px] shrink-0 flex items-center gap-2.5 px-5 border-b border-slate-200/60">
-        <div className="w-7 h-7 rounded-lg bg-[#0364FF] flex items-center justify-center shrink-0 shadow-sm">
-          <ShieldCheck className="w-4 h-4 text-white" />
+    <div
+      ref={triggerRef}
+      className="flex mx-auto w-fit"
+      onMouseEnter={handleEnter}
+      onMouseLeave={handleLeave}
+    >
+      <Link
+        href={item.href}
+        aria-label={item.label}
+        className={cn(
+          "group/nav relative flex items-center justify-center w-10 h-10 rounded-xl transition-all duration-150 select-none",
+          active
+            ? "bg-[#0364FF]/[0.09] dark:bg-[#0364FF]/[0.18] text-[#0364FF] dark:text-[#6FA6FF]"
+            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/60"
+        )}
+      >
+        {active && (
+          <span
+            aria-hidden="true"
+            className="absolute -left-3.5 top-2 bottom-2 w-[2.5px] rounded-r-full bg-[#0364FF]"
+          />
+        )}
+        <Icon
+          className={cn(
+            "w-[17px] h-[17px] shrink-0 transition-colors",
+            active
+              ? "text-[#0364FF] dark:text-[#6FA6FF]"
+              : "text-slate-400 dark:text-slate-500 group-hover/nav:text-slate-700 dark:group-hover/nav:text-slate-200"
+          )}
+        />
+      </Link>
+
+      {open &&
+        coords &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            style={{ top: coords.top, left: coords.left }}
+            onMouseEnter={handleEnter}
+            onMouseLeave={handleLeave}
+            className="fixed z-[100] min-w-[200px] rounded-xl border border-border bg-popover text-popover-foreground shadow-xl p-1.5"
+          >
+            {/* Invisible hover bridge between 68px rail and flyout */}
+            <div
+              aria-hidden="true"
+              className="absolute -left-5 inset-y-0 w-5"
+            />
+
+            <div className="px-2.5 py-1.5 mb-1 border-b border-border/70">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                {item.label}
+              </p>
+            </div>
+
+            <div className="space-y-0.5">
+              {children.map((sub) => {
+                const subActive = isSubNavItemActive(pathname, sub, children);
+                return (
+                  <Link
+                    key={sub.id}
+                    href={sub.href}
+                    onClick={() => setOpen(false)}
+                    aria-current={subActive ? "page" : undefined}
+                    className={cn(
+                      "flex items-center justify-between gap-2 px-2.5 h-8 rounded-lg text-[12.5px] transition-colors select-none",
+                      subActive
+                        ? "bg-[#0364FF]/[0.10] dark:bg-[#0364FF]/[0.20] text-[#0364FF] dark:text-[#6FA6FF] font-semibold"
+                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 font-medium"
+                    )}
+                  >
+                    <span className="truncate">{sub.label}</span>
+                    {subActive && (
+                      <span
+                        aria-hidden="true"
+                        className="w-1.5 h-1.5 rounded-full bg-[#0364FF] dark:bg-[#6FA6FF] shrink-0"
+                      />
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}
+
+/* ─── Expanded Collapsible Dropdown Item ─── */
+function SidebarDropdownItem({
+  item,
+  pathname,
+  active,
+  expanded,
+  onToggleExpand,
+  onNavigate,
+}: {
+  item: AdminNavItem;
+  pathname: string;
+  active: boolean;
+  expanded: boolean;
+  onToggleExpand: () => void;
+  onNavigate?: () => void;
+}) {
+  const Icon = item.icon;
+  const children = item.children ?? [];
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onToggleExpand}
+        aria-expanded={expanded}
+        className={cn(
+          "group/nav relative w-full flex items-center justify-between gap-2 h-9 px-3 rounded-xl text-[13px] transition-all duration-150 select-none cursor-pointer",
+          active && !expanded
+            ? "bg-[#0364FF]/[0.09] dark:bg-[#0364FF]/[0.18] text-[#0364FF] dark:text-[#6FA6FF] font-semibold"
+            : active
+            ? "text-slate-900 dark:text-slate-100 font-semibold hover:bg-slate-100/80 dark:hover:bg-slate-800/60"
+            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 font-medium"
+        )}
+      >
+        {active && !expanded && (
+          <span
+            aria-hidden="true"
+            className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r-full bg-[#0364FF]"
+          />
+        )}
+
+        <span className="flex items-center gap-3 min-w-0">
+          <Icon
+            className={cn(
+              "w-[17px] h-[17px] shrink-0 transition-colors",
+              active
+                ? "text-[#0364FF] dark:text-[#6FA6FF]"
+                : "text-slate-400 dark:text-slate-500 group-hover/nav:text-slate-700 dark:group-hover/nav:text-slate-200"
+            )}
+          />
+          <span className="truncate">{item.label}</span>
+        </span>
+
+        <ChevronDown
+          className={cn(
+            "w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500 transition-transform duration-150",
+            expanded ? "rotate-0" : "-rotate-90"
+          )}
+        />
+      </button>
+
+      {expanded && (
+        <div className="ml-[19px] pl-3 mt-0.5 mb-1 border-l border-slate-200/90 dark:border-slate-800 space-y-0.5">
+          {children.map((sub) => {
+            const subActive = isSubNavItemActive(pathname, sub, children);
+
+            return (
+              <Link
+                key={sub.id}
+                href={sub.href}
+                onClick={onNavigate}
+                aria-current={subActive ? "page" : undefined}
+                className={cn(
+                  "relative flex items-center h-8 px-2.5 rounded-lg text-[12.5px] transition-colors select-none",
+                  subActive
+                    ? "bg-[#0364FF]/[0.09] dark:bg-[#0364FF]/[0.18] text-[#0364FF] dark:text-[#6FA6FF] font-semibold"
+                    : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/50 font-medium"
+                )}
+              >
+                {subActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -left-[13px] top-2 bottom-2 w-[2px] rounded-full bg-[#0364FF]"
+                  />
+                )}
+                <span className="truncate">{sub.label}</span>
+              </Link>
+            );
+          })}
         </div>
-        <div>
-          <p className="text-[13px] font-bold text-slate-900 leading-none">Brdgr</p>
-          <p className="text-[10px] text-[#0364FF] font-semibold mt-0.5 uppercase tracking-wide">
-            Admin
-          </p>
-        </div>
+      )}
+    </div>
+  );
+}
+
+function SidebarContent({
+  collapsed,
+  onToggleCollapse,
+  onNavigate,
+  isMobile = false,
+}: {
+  collapsed: boolean;
+  onToggleCollapse?: () => void;
+  onNavigate?: () => void;
+  isMobile?: boolean;
+}) {
+  const pathname = usePathname();
+  const mainGroups = ADMIN_NAV_GROUPS.filter((g) => g.placement === "main");
+  const footerGroups = ADMIN_NAV_GROUPS.filter((g) => g.placement === "footer");
+  const isRail = collapsed && !isMobile;
+
+  // Manual expand/collapse overrides per dropdown id; defaults to open when route is active
+  const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>(
+    {}
+  );
+
+  const renderNavItem = (item: AdminNavItem) => {
+    const active = isNavItemActive(pathname, item);
+    const hasChildren = Boolean(item.children && item.children.length > 0);
+
+    if (!hasChildren) {
+      return (
+        <SidebarSingleLink
+          key={item.id}
+          item={item}
+          active={active}
+          collapsed={isRail}
+          onNavigate={onNavigate}
+        />
+      );
+    }
+
+    if (isRail) {
+      return (
+        <SidebarRailFlyout
+          key={item.id}
+          item={item}
+          pathname={pathname}
+          active={active}
+        />
+      );
+    }
+
+    const isExpanded = openOverrides[item.id] ?? active;
+
+    return (
+      <SidebarDropdownItem
+        key={item.id}
+        item={item}
+        pathname={pathname}
+        active={active}
+        expanded={isExpanded}
+        onToggleExpand={() =>
+          setOpenOverrides((prev) => ({
+            ...prev,
+            [item.id]: !(prev[item.id] ?? active),
+          }))
+        }
+        onNavigate={onNavigate}
+      />
+    );
+  };
+
+  return (
+    <div className="flex flex-col h-full w-full overflow-hidden bg-sidebar text-sidebar-foreground">
+      {/* ─── Brand Header (56px / h-14) ─── */}
+      <div
+        className={cn(
+          "h-14 shrink-0 border-b border-sidebar-border flex items-center",
+          isRail ? "justify-center px-2" : "justify-between px-4"
+        )}
+      >
+        {isRail ? (
+          <Tooltip content="Expand sidebar" side="right" offset={22}>
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label="Expand sidebar"
+              className="group/expand relative w-10 h-10 rounded-xl flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <span className="transition-opacity duration-150 group-hover/expand:opacity-0">
+                <BrdgrLogo asDiv size="sm" showWordmark={false} />
+              </span>
+              <PanelLeftOpen className="w-4 h-4 text-[#0364FF] dark:text-[#6FA6FF] absolute opacity-0 group-hover/expand:opacity-100 transition-opacity duration-150" />
+            </button>
+          </Tooltip>
+        ) : (
+          <>
+            <BrdgrLogo size="sm" showWordmark />
+
+            {isMobile && (
+              <button
+                type="button"
+                onClick={onNavigate}
+                aria-label="Close navigation menu"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </>
+        )}
       </div>
 
-      {/* Main nav */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
-        <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-3 mb-2">
-          Main
-        </p>
-        {MAIN_NAV.map((item) => (
-          <NavItem key={item.href} item={item} />
-        ))}
+      {/* ─── Main Navigation Sections (Zero Horizontal Overflow) ─── */}
+      <nav
+        aria-label="Main navigation"
+        className={cn(
+          "flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-3",
+          isRail ? "px-2 space-y-2.5" : "px-3 space-y-4"
+        )}
+      >
+        {mainGroups.map((group, groupIdx) => (
+          <div key={group.id} className="space-y-1">
+            {isRail ? (
+              groupIdx > 0 && (
+                <div
+                  aria-hidden="true"
+                  className="mx-2 my-1.5 border-t border-sidebar-border/80"
+                />
+              )
+            ) : (
+              <p className="px-3 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                {group.label}
+              </p>
+            )}
 
-        <div className="pt-4">
-          <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-3 mb-2">
-            Management
-          </p>
-          {BOTTOM_NAV.map((item) => (
-            <NavItem key={item.href} item={item} />
-          ))}
-        </div>
+            <div className="space-y-0.5">
+              {group.items.map((item) => renderNavItem(item))}
+            </div>
+          </div>
+        ))}
       </nav>
 
-      {/* Admin profile + logout */}
-      <div className="px-3 py-3 border-t border-slate-200/60">
-        <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#0364FF]/20 to-indigo-100 flex items-center justify-center text-[#0364FF] font-bold text-xs shrink-0 overflow-hidden">
-            {admin?.imageUrl || admin?.avatarUrl ? (
-              <img
-                src={(admin.imageUrl || admin.avatarUrl)!}
-                alt={admin.firstName ?? "Admin"}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              admin?.firstName?.[0] ?? "A"
-            )}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-[12px] font-semibold text-slate-900 truncate">
-              {admin ? `${admin.firstName} ${admin.lastName}` : "Admin"}
-            </p>
-            <p className="text-[10px] text-slate-400 truncate capitalize">
-              {admin?.role ?? "admin"}
-            </p>
-          </div>
-          <button
-            onClick={logout}
-            title="Log out"
-            className="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors cursor-pointer shrink-0"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-          </button>
-        </div>
+      {/* ─── Pinned Footer System Section (Staff Dropdown & Settings) ─── */}
+      <div
+        className={cn(
+          "shrink-0 border-t border-sidebar-border py-2.5 space-y-0.5",
+          isRail ? "px-2" : "px-3"
+        )}
+      >
+        {footerGroups.map((group) =>
+          group.items.map((item) => renderNavItem(item))
+        )}
       </div>
-    </aside>
+    </div>
+  );
+}
+
+export function AdminSidebar({
+  collapsed,
+  onToggleCollapse,
+  mobileOpen,
+  onCloseMobile,
+}: AdminSidebarProps) {
+  return (
+    <>
+      {/* Desktop Sticky Sidebar + Persistent Border Edge Toggle */}
+      <aside
+        className={cn(
+          "hidden lg:flex flex-col shrink-0 h-screen sticky top-0 border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out z-30",
+          collapsed ? "w-[68px]" : "w-[248px]"
+        )}
+      >
+        <SidebarContent
+          collapsed={collapsed}
+          onToggleCollapse={onToggleCollapse}
+        />
+
+        {/* Persistent Edge Handle — Vertically centered on the 56px header seam */}
+        <div className="absolute -right-3 top-4 z-40">
+          <Tooltip
+            content={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            side="right"
+            offset={10}
+          >
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="w-6 h-6 rounded-full border border-border bg-card text-muted-foreground hover:text-[#0364FF] dark:hover:text-[#6FA6FF] hover:border-[#0364FF]/40 shadow-xs flex items-center justify-center transition-all cursor-pointer"
+            >
+              {collapsed ? (
+                <ChevronRight className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronLeft className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </Tooltip>
+        </div>
+      </aside>
+
+      {/* Mobile / Tablet Slide-Over Sidebar */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            aria-hidden="true"
+            onClick={onCloseMobile}
+            className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs"
+          />
+          <aside className="relative z-10 w-[264px] max-w-[82vw] h-full border-r border-sidebar-border shadow-2xl">
+            <SidebarContent
+              collapsed={false}
+              isMobile
+              onNavigate={onCloseMobile}
+            />
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

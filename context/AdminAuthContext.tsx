@@ -1,16 +1,24 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
-import { apiRequest } from "@/lib/api/client";
-import { getToken, setToken as saveToken, clearToken } from "@/lib/auth/storage";
-import type { StaffMember, ApiEnvelope } from "@/lib/types";
-
-interface LoginPayload { email: string; password: string; }
-
-interface BackendLoginResponse {
-  user: StaffMember;
-  tokens: { accessToken: string; refreshToken: string };
-}
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  type ReactNode,
+} from "react";
+import { loginAdmin } from "@features/auth/api/auth.api";
+import { getAdminProfile } from "@features/account-settings/api/admin-profile.api";
+import {
+  getAccessToken,
+  setAccessToken,
+  setRefreshToken,
+  clearAuthTokens,
+} from "@http/token-storage";
+import type { StaffMember } from "@features/staff/types/staff.types";
+import type { LoginCredentials } from "@features/auth/types/auth.types";
 
 interface AdminAuthContextValue {
   admin: StaffMember | null;
@@ -18,91 +26,104 @@ interface AdminAuthContextValue {
   isLoading: boolean;
   isInitializing: boolean;
   error: string | null;
-  login: (payload: LoginPayload) => Promise<void>;
+  login: (payload: LoginCredentials) => Promise<void>;
   logout: () => void;
+  refreshProfile: () => Promise<StaffMember | null>;
   clearError: () => void;
 }
 
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 
+const ALLOWED_ADMIN_ROLES = new Set([
+  "admin",
+  "ops_admin",
+  "super_admin",
+  "staff",
+  "reviewer",
+  "support",
+]);
+
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
+  // Always start with identical state on SSR & initial client hydration to avoid
+  // hydration mismatches when reading browser-only token storage.
   const [admin, setAdmin] = useState<StaffMember | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [isInitializing, setIsInitializing] = useState(true);
+  const [isInitializing, setIsInitializing] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Restore session from localStorage on mount
-  useEffect(() => {
-    const stored = getToken();
-    if (stored) {
-      setToken(stored);
-      // Fetch profile to restore admin object
-      apiRequest<ApiEnvelope<{ user: StaffMember }>>("/admins/profile", { token: stored })
-        .then((res) => {
-          const rawData = res.data?.data as unknown as Record<string, unknown> | undefined;
-          const rawEnvelope = res.data as unknown as Record<string, unknown> | undefined;
-          const user = (res.data?.data?.user ??
-            rawData?.admin ??
-            rawEnvelope?.user ??
-            rawEnvelope?.admin ??
-            (rawData?.id ? rawData : null)) as StaffMember | null;
-
-          if (user) {
-            setAdmin(user);
-          } else if (!res.ok) {
-            // Only clear token if server explicitly rejected or responded with an error
-            clearToken();
-            setToken(null);
-          }
-        })
-        .catch(() => {
-          clearToken();
-          setToken(null);
-        })
-        .finally(() => setIsInitializing(false));
-    } else {
-      setIsInitializing(false);
+  const refreshProfile = useCallback(async (): Promise<StaffMember | null> => {
+    try {
+      const user = await getAdminProfile();
+      setAdmin(user);
+      return user;
+    } catch {
+      return null;
     }
   }, []);
 
-  const login = useCallback(async ({ email, password }: LoginPayload) => {
+  useEffect(() => {
+    const onRefreshed = (e: Event) => {
+      const detail = (e as CustomEvent<{ accessToken?: string }>).detail;
+      if (detail?.accessToken) {
+        setToken(detail.accessToken);
+      }
+    };
+    window.addEventListener("brdgr:token-refreshed", onRefreshed);
+    return () => window.removeEventListener("brdgr:token-refreshed", onRefreshed);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const stored = getAccessToken();
+
+    if (!stored) {
+      Promise.resolve().then(() => {
+        if (!cancelled) {
+          setIsInitializing(false);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    getAdminProfile()
+      .then((user) => {
+        if (cancelled) return;
+        setAdmin(user);
+        setToken(getAccessToken() ?? stored);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        clearAuthTokens();
+        setToken(null);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsInitializing(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const login = useCallback(async ({ email, password }: LoginCredentials) => {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await apiRequest<ApiEnvelope<BackendLoginResponse>>("/auth/login", {
-        method: "POST",
-        body: { email, password },
-      });
+      const session = await loginAdmin({ email, password });
 
-      if (res.error || !res.data || res.data.error) {
-        throw new Error(res.data?.message || res.error || "Login failed");
-      }
-
-      const rawData = res.data.data as (BackendLoginResponse & Record<string, unknown>) | undefined;
-      const user = (rawData?.user ?? rawData?.admin) as StaffMember | undefined;
-      const tokens = rawData?.tokens ?? rawData?.token;
-      const rawTokensObj = typeof tokens === "object" && tokens !== null ? (tokens as Record<string, unknown>) : null;
-      const accessToken =
-        typeof tokens === "string"
-          ? tokens
-          : (tokens as { accessToken?: string } | undefined)?.accessToken ??
-            (rawTokensObj?.token as string | undefined) ??
-            (rawTokensObj?.access_token as string | undefined);
-
-      if (!accessToken || !user) {
-        throw new Error("Invalid credentials or server response format.");
-      }
-
-      // Guard: allow all administrative/staff roles
-      const allowedRoles = ["admin", "ops_admin", "super_admin", "staff", "reviewer", "support"];
-      if (!allowedRoles.includes(user.role?.toLowerCase())) {
+      if (!ALLOWED_ADMIN_ROLES.has((session.user.role ?? "").toLowerCase())) {
         throw new Error("Access denied. Admin credentials required.");
       }
 
-      saveToken(accessToken);
-      setToken(accessToken);
-      setAdmin(user);
+      setAccessToken(session.accessToken);
+      setRefreshToken(session.refreshToken);
+      setToken(session.accessToken);
+      setAdmin(session.user);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Login failed";
       setError(msg);
@@ -113,7 +134,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
-    clearToken();
+    clearAuthTokens();
     setToken(null);
     setAdmin(null);
   }, []);
@@ -121,11 +142,35 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const clearError = useCallback(() => setError(null), []);
 
   const value = useMemo<AdminAuthContextValue>(
-    () => ({ admin, token, isLoading, isInitializing, error, login, logout, clearError }),
-    [admin, token, isLoading, isInitializing, error, login, logout, clearError]
+    () => ({
+      admin,
+      token,
+      isLoading,
+      isInitializing,
+      error,
+      login,
+      logout,
+      refreshProfile,
+      clearError,
+    }),
+    [
+      admin,
+      token,
+      isLoading,
+      isInitializing,
+      error,
+      login,
+      logout,
+      refreshProfile,
+      clearError,
+    ]
   );
 
-  return <AdminAuthContext.Provider value={value}>{children}</AdminAuthContext.Provider>;
+  return (
+    <AdminAuthContext.Provider value={value}>
+      {children}
+    </AdminAuthContext.Provider>
+  );
 }
 
 export function useAdminAuth(): AdminAuthContextValue {
