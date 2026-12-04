@@ -1,5 +1,7 @@
 import {
+  clearAuthTokens,
   getRefreshToken,
+  isJwtExpired,
   setAccessToken,
   setRefreshToken,
 } from "./token-storage";
@@ -18,6 +20,11 @@ let activeRefreshPromise: Promise<string | null> | null = null;
 export async function refreshSessionSingleFlight(): Promise<string | null> {
   const refreshToken = getRefreshToken();
   if (!refreshToken) return null;
+
+  if (isJwtExpired(refreshToken, 5)) {
+    clearAuthTokens();
+    return null;
+  }
 
   if (activeRefreshPromise) return activeRefreshPromise;
 

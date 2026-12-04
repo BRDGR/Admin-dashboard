@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, type FormEvent } from "react";
-import { ArrowLeft, KeyRound, Lock, RefreshCw } from "lucide-react";
+import { ArrowLeft, Check, KeyRound, Lock, RefreshCw } from "lucide-react";
 import { Button } from "@ui/Button";
 import { InputField } from "@ui/InputField";
 import { useForgotPassword, useResetPassword } from "../hooks/use-auth-actions";
@@ -17,16 +17,28 @@ export interface ResetPasswordFormProps {
 function evaluatePasswordStrength(pw: string): {
   score: number;
   label: string;
+  checks: { id: string; label: string; met: boolean }[];
 } {
-  if (!pw) return { score: 0, label: "" };
-  let score = 0;
-  if (pw.length >= 8) score += 1;
-  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score += 1;
-  if (/\d/.test(pw)) score += 1;
-  if (/[^A-Za-z0-9]/.test(pw)) score += 1;
+  const checks = [
+    { id: "len", label: "At least 8 characters", met: pw.length >= 8 },
+    {
+      id: "case",
+      label: "Upper & lowercase letters",
+      met: /[A-Z]/.test(pw) && /[a-z]/.test(pw),
+    },
+    { id: "num", label: "At least one number", met: /\d/.test(pw) },
+    {
+      id: "sym",
+      label: "Special character (!@#$…)",
+      met: /[^A-Za-z0-9]/.test(pw),
+    },
+  ];
 
-  const labels = ["", "Weak", "Fair", "Good", "Strong"];
-  return { score, label: labels[score] ?? "Strong" };
+  if (!pw) return { score: 0, label: "", checks };
+
+  const score = checks.filter((c) => c.met).length;
+  const labels = ["Very Weak", "Weak", "Fair", "Good", "Strong"];
+  return { score, label: labels[score] ?? "Strong", checks };
 }
 
 export function ResetPasswordForm({
@@ -79,12 +91,18 @@ export function ResetPasswordForm({
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
+    const cleanOtp = otpCode.replace(/\s+/g, "");
     const nextErrors: typeof errors = {};
-    if (!otpCode.trim()) {
-      nextErrors.otpCode = "Enter the verification code sent to your email.";
+
+    if (!cleanOtp || cleanOtp.length < 4) {
+      nextErrors.otpCode =
+        "Enter the complete verification code sent to your email.";
     }
     if (newPassword.length < 8) {
       nextErrors.newPassword = "Password must be at least 8 characters.";
+    } else if (strength.score < 3) {
+      nextErrors.newPassword =
+        "Include at least 3 character requirements (upper/lowercase, number, or symbol).";
     }
     if (confirmPassword !== newPassword) {
       nextErrors.confirmPassword = "Passwords do not match.";
@@ -103,7 +121,7 @@ export function ResetPasswordForm({
     try {
       await resetMutation.mutateAsync({
         otpRef,
-        otpCode: otpCode.trim(),
+        otpCode: cleanOtp,
         newPassword,
       });
       onResetComplete(email);
@@ -143,7 +161,7 @@ export function ResetPasswordForm({
         placeholder="Enter OTP code"
         value={otpCode}
         onChange={(e) => {
-          setOtpCode(e.target.value);
+          setOtpCode(e.target.value.replace(/\s+/g, ""));
           if (errors.otpCode) {
             setErrors((prev) => ({ ...prev, otpCode: undefined }));
           }
@@ -171,7 +189,7 @@ export function ResetPasswordForm({
         />
 
         {newPassword.length > 0 && (
-          <div className="space-y-1">
+          <div className="space-y-2 pt-0.5">
             <div className="grid grid-cols-4 gap-1.5">
               {[1, 2, 3, 4].map((bar) => (
                 <div
@@ -182,18 +200,45 @@ export function ResetPasswordForm({
                       ? strength.score <= 1
                         ? "bg-rose-500"
                         : strength.score === 2
-                        ? "bg-amber-500"
-                        : strength.score === 3
-                        ? "bg-[#0364FF]"
-                        : "bg-emerald-500"
+                          ? "bg-amber-500"
+                          : strength.score === 3
+                            ? "bg-[#0364FF]"
+                            : "bg-emerald-500"
                       : "bg-slate-200 dark:bg-slate-800"
                   )}
                 />
               ))}
             </div>
-            <p className="text-[11px] font-medium text-muted-foreground text-right">
-              Strength: <span className="text-foreground">{strength.label}</span>
-            </p>
+            <div className="flex items-center justify-between text-[11px] font-medium text-muted-foreground">
+              <span>Password requirements</span>
+              <span>
+                Strength:{" "}
+                <span className="text-foreground font-semibold">
+                  {strength.label}
+                </span>
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {strength.checks.map((chk) => (
+                <div
+                  key={chk.id}
+                  className={cn(
+                    "flex items-center gap-1.5 text-[11px]",
+                    chk.met
+                      ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  <Check
+                    className={cn(
+                      "w-3 h-3 shrink-0",
+                      chk.met ? "opacity-100" : "opacity-35"
+                    )}
+                  />
+                  <span>{chk.label}</span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
