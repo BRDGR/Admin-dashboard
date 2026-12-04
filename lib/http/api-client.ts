@@ -1,5 +1,6 @@
 import { getAccessToken, clearAuthTokens } from "./token-storage";
 import { refreshSessionSingleFlight } from "./token-refresh";
+import { buildLoginUrl } from "./url";
 import { logger } from "@/lib/logger";
 
 const API_BASE =
@@ -99,7 +100,11 @@ function redirectToLogin(): void {
   if (typeof window === "undefined" || window.location.pathname === "/login") return;
   clearAuthTokens();
   window.dispatchEvent(new CustomEvent("brdgr:session-expired"));
-  window.location.replace(`${window.location.origin}/login`);
+  const loginPath = buildLoginUrl({
+    nextPath: `${window.location.pathname}${window.location.search}`,
+    reason: "expired",
+  });
+  window.location.replace(`${window.location.origin}${loginPath}`);
 }
 
 function createTimeoutError(): Error {
@@ -142,7 +147,13 @@ export async function apiRequest<T, B = unknown>(
     : null;
 
   try {
-    const activeToken = token ?? getAccessToken();
+    const isPublicAuth = PUBLIC_AUTH_PATHS.has(endpoint.split("?")[0]);
+    const activeToken =
+      token !== undefined
+        ? token
+        : isPublicAuth
+          ? null
+          : getAccessToken();
     const res = await fetch(url, {
       method,
       headers: buildHeaders(isFormData, activeToken),
@@ -154,7 +165,6 @@ export async function apiRequest<T, B = unknown>(
 
     if (!res.ok) {
       const message = getHttpErrorMessage(json, res.status);
-      const isPublicAuth = PUBLIC_AUTH_PATHS.has(endpoint.split("?")[0]);
 
       if (!localRoute && !skipAuthRefresh && !isPublicAuth && isAuthError(res.status, message)) {
         const refreshedToken = await refreshSessionSingleFlight();

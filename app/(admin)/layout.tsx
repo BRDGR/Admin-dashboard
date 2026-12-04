@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { AdminAppShell } from "@/components/layout/AdminAppShell";
 import { useAdminAuth } from "@/context/AdminAuthContext";
+import { buildLoginUrl } from "@http/url";
 
 export default function AdminProtectedLayout({
   children,
@@ -16,7 +17,11 @@ export default function AdminProtectedLayout({
 
   useEffect(() => {
     if (!isInitializing && !token) {
-      router.replace("/login");
+      const currentPath =
+        typeof window !== "undefined"
+          ? `${window.location.pathname}${window.location.search}`
+          : null;
+      router.replace(buildLoginUrl({ nextPath: currentPath }));
     }
   }, [token, isInitializing, router]);
 

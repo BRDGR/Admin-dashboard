@@ -21,6 +21,8 @@ export interface NormalizedAuthSession {
 export interface LoginCredentials {
   email: string;
   password: string;
+  /** Keep session tokens across browser restarts (`localStorage`) vs session-only (`sessionStorage`). */
+  rememberDevice?: boolean;
 }
 
 export interface ForgotPasswordPayload {
