@@ -65,13 +65,21 @@ export async function loginAdmin(
     AUTH_ENDPOINTS.LOGIN,
     {
       method: "POST",
-      body: credentials,
+      body: {
+        email: credentials.email.trim(),
+        password: credentials.password,
+      },
       skipAuthRefresh: true,
       timeoutMs: 45_000,
     }
   );
 
   if (!res.ok || !res.data || res.data.error) {
+    if (res.status >= 500 && !res.data?.message) {
+      throw new Error(
+        "Authentication service is temporarily unavailable (500). Please wait a few seconds and try again."
+      );
+    }
     throw new Error(res.data?.message || res.error || "Login failed");
   }
 

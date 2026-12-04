@@ -37,6 +37,9 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(
   ) => {
     const generatedId = useId();
     const inputId = id ?? generatedId;
+    const errorId = error ? `${inputId}-error` : undefined;
+    const hintId = !error && hint ? `${inputId}-hint` : undefined;
+    const describedBy = errorId ?? hintId;
     const isPassword = type === "password";
     const [showPassword, setShowPassword] = useState(false);
 
@@ -74,6 +77,7 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(
             id={inputId}
             type={resolvedType}
             aria-invalid={Boolean(error)}
+            aria-describedby={describedBy}
             className={cn(
               "w-full h-11 rounded-xl border bg-white dark:bg-[#0F172A] px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-all duration-150 focus:outline-none",
               leftIcon && "pl-10",
@@ -89,9 +93,9 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(
           {isPassword ? (
             <button
               type="button"
-              tabIndex={-1}
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
               className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200 transition-colors cursor-pointer"
             >
               {showPassword ? (
@@ -110,11 +114,17 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(
         </div>
 
         {error ? (
-          <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+          <p
+            id={errorId}
+            className="text-xs font-medium text-rose-600 dark:text-rose-400"
+          >
             {error}
           </p>
         ) : hint ? (
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          <p
+            id={hintId}
+            className="text-[11px] text-slate-500 dark:text-slate-400"
+          >
             {hint}
           </p>
         ) : null}

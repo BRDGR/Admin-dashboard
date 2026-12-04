@@ -5,17 +5,43 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import { BrdgrLogo } from "@ui/BrdgrLogo";
+import { sanitizeInternalRedirectPath } from "@http/url";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 import type { AuthFlowStep } from "../types/auth.types";
-import { LoginForm } from "../forms/LoginForm";
+import { LoginForm, type SessionNoticeReason } from "../forms/LoginForm";
 import { ForgotPasswordForm } from "../forms/ForgotPasswordForm";
 import { ResetPasswordForm } from "../forms/ResetPasswordForm";
 import { AuthShowcasePanel } from "./AuthShowcasePanel";
+
+function readInitialLoginParams(): {
+  nextPath: string;
+  reason: SessionNoticeReason | null;
+} {
+  if (typeof window === "undefined") {
+    return { nextPath: "/overview", reason: null };
+  }
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const nextPath =
+      sanitizeInternalRedirectPath(sp.get("next")) ?? "/overview";
+    const rawReason = sp.get("reason");
+    const reason: SessionNoticeReason | null =
+      rawReason === "idle" ||
+      rawReason === "expired" ||
+      rawReason === "unauthorized"
+        ? rawReason
+        : null;
+    return { nextPath, reason };
+  } catch {
+    return { nextPath: "/overview", reason: null };
+  }
+}
 
 export function LoginWorkspace() {
   const router = useRouter();
   const { token, isInitializing, clearError } = useAdminAuth();
 
+  const [initialParams] = useState(readInitialLoginParams);
   const [step, setStep] = useState<AuthFlowStep>("login");
   const [recoveryEmail, setRecoveryEmail] = useState("");
   const [otpRef, setOtpRef] = useState("");
@@ -23,9 +49,9 @@ export function LoginWorkspace() {
 
   useEffect(() => {
     if (!isInitializing && token) {
-      router.replace("/overview");
+      router.replace(initialParams.nextPath);
     }
-  }, [isInitializing, token, router]);
+  }, [isInitializing, token, router, initialParams.nextPath]);
 
   if (isInitializing) {
     return (
@@ -72,13 +98,14 @@ export function LoginWorkspace() {
                 <LoginForm
                   initialEmail={recoveryEmail || undefined}
                   passwordResetCompleted={passwordResetCompleted}
+                  sessionNotice={initialParams.reason}
                   onForgotPassword={(currentEmail) => {
                     clearError();
                     setPasswordResetCompleted(false);
                     setRecoveryEmail(currentEmail);
                     setStep("forgot-password");
                   }}
-                  onSuccess={() => router.replace("/overview")}
+                  onSuccess={() => router.replace(initialParams.nextPath)}
                 />
               </motion.div>
             )}
