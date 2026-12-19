@@ -1,6 +1,6 @@
 import { collection, getDocs, query, orderBy } from "firebase/firestore";
 import { db, isFirebaseConfigured } from "./config";
-import type { DemoRequest } from "@/lib/types";
+import type { DemoRequest } from "@features/demo-requests/types/demo-requests.types";
 
 export async function getDemoRequests(): Promise<{ data: DemoRequest[]; error?: string }> {
   if (!isFirebaseConfigured()) return { data: [] };

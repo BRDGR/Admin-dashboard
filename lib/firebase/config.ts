@@ -23,7 +23,6 @@ const FALLBACK_CONFIG = {
 };
 
 let app: FirebaseApp;
-let db: Firestore;
 
 if (isFirebaseConfigured()) {
   app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
@@ -33,6 +32,6 @@ if (isFirebaseConfigured()) {
     : initializeApp(FALLBACK_CONFIG, "[FALLBACK]");
 }
 
-db = getFirestore(app);
+const db: Firestore = getFirestore(app);
 
 export { app, db };

@@ -19,7 +19,10 @@
       }
     ],
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./*"],
+      "@http/*": ["./lib/http/*"],
+      "@features/*": ["./features/*"],
+      "@ui/*": ["./components/ui/*"]
     }
   },
   "include": [
